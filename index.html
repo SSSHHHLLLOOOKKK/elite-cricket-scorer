@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Elite Cricket Broadcaster Pro</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Rajdhani:wght@600;700&display=swap');
+
+        body {
+            background: #0f172a;
+            font-family: 'Rajdhani', sans-serif;
+            color: white;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .glass {
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-bottom: 4px solid #22c55e;
+        }
+
+        .striker-icon::after {
+            content: '🏏';
+            margin-left: 8px;
+            font-size: 14px;
+        }
+
+        @keyframes pulse-red {
+            0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            70% { box-shadow: 0 0 0 15px rgba(239, 68, 68, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
+        }
+
+        .match-over-active {
+            animation: pulse-red 2s infinite;
+            border-bottom-color: #ef4444 !important;
+        }
+
+        .ball-pop {
+            animation: pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes pop {
+            0% { transform: scale(0.5); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+
+        #overlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.7);
+            z-index: 100;
+            justify-content: center;
+            align-items: center;
+            pointer-events: none;
+        }
+
+        .big-text {
+            font-size: 8rem;
+            font-weight: 900;
+            font-style: italic;
+            text-transform: uppercase;
+            text-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            animation: zoomIn 0.5s ease-out;
+        }
+
+        @keyframes zoomIn {
+            0% { transform: scale(0.2); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- OVERLAYS -->
+<div id="overlay">
+    <div id="overlay-text" class="big-text text-green-500">FOUR!</div>
+</div>
+
+<!-- SETUP SCREEN -->
+<div id="setup" class="fixed inset-0 bg-slate-900 z-[110] flex items-center justify-center p-4">
+    <div class="bg-slate-800 p-8 rounded-2xl border border-slate-700 w-full max-w-md shadow-2xl">
+        <h2 class="text-3xl font-bold mb-6 text-green-400 text-center">MATCH SETUP</h2>
+        <div class="space-y-4">
+            <input id="team-input" placeholder="Team Name" class="w-full p-3 bg-slate-900 border border-slate-700 rounded-lg">
+            <div class="grid grid-cols-2 gap-2">
+                <input id="b1-input" placeholder="Striker" class="p-3 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+                <input id="b2-input" placeholder="Non-Striker" class="p-3 bg-slate-900 border border-slate-700 rounded-lg text-sm">
+            </div>
+            <input id="overs-input" type="number" placeholder="Total Overs" class="w-full p-3 bg-slate-900 border border-slate-700 rounded-lg">
+            <button onclick="Match.init()" class="w-full py-4 bg-green-600 hover:bg-green-500 rounded-lg font-bold text-xl transition-all">START BROADCAST</button>
+        </div>
+    </div>
+</div>
+
+<!-- TOP SCOREBOARD -->
+<div id="scoreboard" class="fixed top-8 left-1/2 -translate-x-1/2 w-[95%] max-w-5xl glass rounded-2xl p-6 flex justify-between items-center opacity-0 transition-opacity duration-500">
+    <div class="flex items-center gap-8">
+        <div>
+            <div id="disp-team" class="text-sm text-green-400 font-bold tracking-widest uppercase">TEAM NAME</div>
+            <div class="flex items-baseline gap-2">
+                <span id="disp-score" class="text-6xl font-bold">0-0</span>
+                <span class="text-2xl text-slate-400 italic">ov <span id="disp-overs" class="text-white">0.0</span></span>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex gap-12 border-l border-slate-700 pl-12">
+        <div class="text-right">
+            <div id="b1-name" class="text-xl font-bold striker-icon">Player 1</div>
+            <div id="b1-stats" class="text-green-400 text-2xl font-bold">0 <span class="text-sm text-slate-500">(0)</span></div>
+        </div>
+        <div class="text-right">
+            <div id="b2-name" class="text-xl font-bold text-slate-400">Player 2</div>
+            <div id="b2-stats" class="text-slate-400 text-2xl font-bold">0 <span class="text-sm text-slate-500">(0)</span></div>
+        </div>
+    </div>
+</div>
+
+<!-- CONTROL PANEL -->
+<div id="controls" class="fixed bottom-0 left-0 right-0 bg-slate-900/90 border-t border-slate-800 p-8 translate-y-full transition-transform duration-500">
+    <div class="max-w-6xl mx-auto">
+        <div id="recent-balls" class="flex gap-3 mb-6 items-center overflow-x-auto pb-2">
+            <span class="text-slate-500 uppercase text-xs font-bold mr-2">This Over:</span>
+            <!-- Balls injected here -->
+        </div>
+
+        <div class="flex flex-wrap justify-between items-center gap-4">
+            <div class="flex gap-3">
+                <button onclick="Match.addRun(0)" class="w-16 h-16 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xl transition-transform active:scale-90">0</button>
+                <button onclick="Match.addRun(1)" class="w-16 h-16 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xl transition-transform active:scale-90">1</button>
+                <button onclick="Match.addRun(2)" class="w-16 h-16 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xl transition-transform active:scale-90">2</button>
+                <button onclick="Match.addRun(3)" class="w-16 h-16 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xl transition-transform active:scale-90">3</button>
+                <button onclick="Match.addRun(4)" class="w-16 h-16 rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-xl transition-transform active:scale-90">4</button>
+                <button onclick="Match.addRun(6)" class="w-16 h-16 rounded-xl bg-purple-600 hover:bg-purple-500 font-bold text-xl transition-transform active:scale-90">6</button>
+            </div>
+
+            <div class="flex gap-3">
+                <button onclick="Match.extra()" class="px-8 h-16 rounded-xl bg-orange-600 hover:bg-orange-500 font-bold transition-transform active:scale-90">EXTRA (WD/NB)</button>
+                <button onclick="Match.wicket()" class="px-8 h-16 rounded-xl bg-red-600 hover:bg-red-500 font-bold transition-transform active:scale-90">WICKET</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const Match = {
+    state: {
+        team: "",
+        runs: 0,
+        wickets: 0,
+        balls: 0,
+        maxBalls: 0,
+        isOver: false,
+        history: [],
+        players: [
+            { name: "", runs: 0, balls: 0, active: true },
+            { name: "", runs: 0, balls: 0, active: false }
+        ]
+    },
+
+    init() {
+        this.state.team = document.getElementById('team-input').value || "TEAM A";
+        this.state.players[0].name = document.getElementById('b1-input').value || "Striker";
+        this.state.players[1].name = document.getElementById('b2-input').value || "Non-Striker";
+        this.state.maxBalls = (parseInt(document.getElementById('overs-input').value) || 5) * 6;
+
+        document.getElementById('setup').style.display = 'none';
+        document.getElementById('scoreboard').classList.replace('opacity-0', 'opacity-100');
+        document.getElementById('controls').classList.replace('translate-y-full', 'translate-y-0');
+        
+        this.render();
+    },
+
+    addRun(r) {
+        if (this.state.isOver) return;
+
+        const striker = this.state.players.find(p => p.active);
+        this.state.runs += r;
+        striker.runs += r;
+        striker.balls++;
+        this.state.balls++;
+        this.state.history.push(r);
+
+        if (r === 4) this.celebrate("FOUR!");
+        if (r === 6) this.celebrate("SIX!");
+
+        // Logic for strike rotation
+        if (r % 2 !== 0) this.rotate();
+        
+        this.checkStatus();
+        this.render();
+    },
+
+    extra() {
+        if (this.state.isOver) return;
+        this.state.runs += 1;
+        this.state.history.push('Ex');
+        this.render();
+    },
+
+    wicket() {
+        if (this.state.isOver) return;
+        this.state.wickets++;
+        this.state.balls++;
+        this.state.history.push('W');
+
+        if (this.checkStatus()) {
+            this.render();
+            return;
+        }
+
+        const nextMan = prompt("Next Batsman Name:");
+        const sIdx = this.state.players.findIndex(p => p.active);
+        this.state.players[sIdx] = { name: nextMan || "Batsman", runs: 0, balls: 0, active: true };
+        
+        this.celebrate("OUT!", "#ef4444");
+        this.render();
+    },
+
+    rotate() {
+        this.state.players.forEach(p => p.active = !p.active);
+    },
+
+    checkStatus() {
+        // End of Over rotation
+        if (this.state.balls > 0 && this.state.balls % 6 === 0 && this.state.balls < this.state.maxBalls) {
+            this.rotate();
+            this.celebrate("END OF OVER", "#3b82f6");
+        }
+
+        // Match Completion Condition
+        if (this.state.balls >= this.state.maxBalls || this.state.wickets >= 10) {
+            this.state.isOver = true;
+            this.celebrate("INNINGS OVER", "#ef4444");
+            document.getElementById('scoreboard').classList.add('match-over-active');
+            return true;
+        }
+        return false;
+    },
+
+    celebrate(txt, color = "#22c55e") {
+        const ov = document.getElementById('overlay');
+        const ot = document.getElementById('overlay-text');
+        ot.innerText = txt;
+        ot.style.color = color;
+        ov.style.display = 'flex';
+        setTimeout(() => { ov.style.display = 'none'; }, 1200);
+    },
+
+    render() {
+        const s = this.state;
+        document.getElementById('disp-team').innerText = s.team;
+        document.getElementById('disp-score').innerText = `${s.runs}-${s.wickets}`;
+        document.getElementById('disp-overs').innerText = `${Math.floor(s.balls/6)}.${s.balls%6}`;
+
+        s.players.forEach((p, i) => {
+            const num = i + 1;
+            const nameEl = document.getElementById(`b${num}-name`);
+            nameEl.innerText = p.name;
+            p.active ? nameEl.classList.add('striker-icon', 'text-white') : nameEl.classList.remove('striker-icon', 'text-white');
+            document.getElementById(`b${num}-stats`).innerHTML = `${p.runs} <span class="text-sm text-slate-500">(${p.balls})</span>`;
+        });
+
+        // Ball ribbon
+        const ribbon = document.getElementById('recent-balls');
+        const start = Math.floor((s.balls - 1) / 6) * 6;
+        ribbon.innerHTML = `<span class="text-slate-500 uppercase text-xs font-bold mr-2">This Over:</span>`;
+        
+        const currentOverHistory = s.history.slice(-6);
+        currentOverHistory.forEach(b => {
+            const span = document.createElement('span');
+            span.className = `w-8 h-8 rounded-full flex items-center justify-center font-bold text-xs ball-pop ${this.getBallClass(b)}`;
+            span.innerText = b;
+            ribbon.appendChild(span);
+        });
+    },
+
+    getBallClass(b) {
+        if (b === 4) return 'bg-blue-600';
+        if (b === 6) return 'bg-purple-600';
+        if (b === 'W') return 'bg-red-600';
+        if (b === 'Ex') return 'bg-orange-600';
+        return 'bg-slate-700';
+    }
+};
+</script>
+</body>
+</html>
